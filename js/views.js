@@ -81,7 +81,8 @@ Views.home = async root => {
           : totalDue
             ? linkBtn('#/study/all', `すべての科目を学習（${totalDue}）`, 'btn primary big')
             : h('span', { class: 'done-msg' }, '🎉 今日の学習はすべて完了しました'),
-        flagged ? linkBtn('#/cram/flagged', `★ 苦手カードを練習（${flagged}）`, 'btn big') : null)));
+        flagged ? linkBtn('#/cram/flagged', `★ 苦手カードを練習（${flagged}）`, 'btn big') : null,
+        cards.length ? linkBtn('#/stats', '📊 苦手分析', 'btn big') : null)));
 
   for (const cat of Store.CATEGORIES) {
     const ds = decks.filter(d => d.category === cat);
@@ -360,12 +361,17 @@ Views.study = async (root, { args }) => {
 Views.cram = async (root, { args, query }) => {
   const target = args[0] || 'all';
   const flaggedOnly = target === 'flagged' || query.get('flagged') === '1';
+  const weakOnly = target === 'weak' || query.get('weak') === '1'; // 苦手分析：最近間違えたカードと★
   const decks = await Store.decks();
   const deck = decks.find(d => d.id === target);
   let cards = await DB.getAll('cards');
   if (deck) cards = cards.filter(c => c.deckId === deck.id);
   if (flaggedOnly) cards = cards.filter(c => c.flagged);
-  const title = `${deck ? deck.name : 'すべての科目'}${flaggedOnly ? '（★苦手）' : ''} 自由練習`;
+  if (weakOnly) {
+    const weak = await Store.weakCardIds();
+    cards = cards.filter(c => weak.has(c.id));
+  }
+  const title = `${deck ? deck.name : 'すべての科目'}${flaggedOnly ? '（★苦手）' : weakOnly ? '（苦手分析）' : ''} 自由練習`;
 
   let queue = shuffle(cards);
   let showBack = false;
@@ -583,6 +589,37 @@ Views.stats = async root => {
     statBox(todayLogs.length ? Math.round(todayCorrect / todayLogs.length * 100) + '%' : '-', '今日の正答率'),
     statBox(streak + '日', '連続学習'),
     statBox(logs.length, '累計回答数')));
+
+  // 苦手分析（科目ごとの直近の正答率から判定。AI は使わない）
+  const LV = { weak: '苦手', mid: 'もう少し', good: '得意', few: 'データ不足' };
+  const analysis = Store.analyzeDecks(decks, logs);
+  const weakIds = await Store.weakCardIds(logs);
+  const weakByDeck = new Map();
+  for (const c of cards) if (weakIds.has(c.id)) weakByDeck.set(c.deckId, (weakByDeck.get(c.deckId) || 0) + 1);
+  const weakDecks = analysis.filter(r => r.level === 'weak');
+  const pct = x => Math.round(x * 100) + '%';
+  root.append(section('苦手分析',
+    analysis.length
+      ? [
+          h('p', null, h('b', null, '苦手な科目：'), weakDecks.length ? weakDecks.map(r => r.deck.name).join('、') : 'なし',
+            h('span', { class: 'muted' }, `　苦手なカード（直近3回に「もう一度」があるカードと★）：${weakIds.size} 枚`)),
+          weakIds.size ? h('div', { class: 'row gap wrap' }, linkBtn('#/cram/weak', `苦手なカードをまとめて練習（${weakIds.size}）`, 'btn primary')) : null,
+          h('div', { class: 'table-wrap mt' }, h('table', { class: 'table weak-table' },
+            h('thead', null, h('tr', null, ['科目', '判定', '直近の正答率', '', '全体', '回答数', '苦手カード', ''].map(t => h('th', null, t)))),
+            h('tbody', null, analysis.map(r => h('tr', { class: 'lv-' + r.level },
+              h('td', null, r.deck.name),
+              h('td', null, h('span', { class: 'weak-lv' }, LV[r.level])),
+              h('td', { class: 'weak-bar' }, h('span', { style: { width: pct(r.recent) } })),
+              h('td', { class: 'num' }, `${pct(r.recent)}（${r.recentN}回）`),
+              h('td', { class: 'num' }, pct(r.rate)),
+              h('td', { class: 'num' }, r.n),
+              h('td', { class: 'num' }, weakByDeck.get(r.deck.id) || ''),
+              h('td', null, weakByDeck.get(r.deck.id)
+                ? linkBtn(`#/cram/${r.deck.id}?weak=1`, '練習', 'btn small')
+                : linkBtn(`#/cram/${r.deck.id}`, '練習', 'btn small'))))))),
+          h('p', { class: 'muted small' }, '直近20回の正答率を中心に判定します（「もう一度」以外を正解として数えます。回答が5回未満の科目は「データ不足」）。'),
+        ]
+      : h('p', { class: 'muted' }, 'まだデータがありません。カードを学習すると、科目ごとの苦手を自動で判定します。')));
 
   // ヒートマップ（直近 18 週）
   const WEEKS = 18;

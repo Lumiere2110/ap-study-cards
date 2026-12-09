@@ -110,6 +110,42 @@ const Store = (() => {
     return log;
   }
 
+  // ---- 苦手分析 --------------------------------------------------------------
+
+  /**
+   * 苦手なカード：直近 3 回の回答に「もう一度」がある、または ★苦手マーク付き。
+   * logs を渡さなければ読み込む。
+   */
+  async function weakCardIds(logs) {
+    logs = logs || await DB.getAll('reviews');
+    const recent = new Map(); // cardId → 直近の rating（新しい順に最大 3 件）
+    for (const l of logs.slice().sort((a, b) => b.ts - a.ts)) {
+      const r = recent.get(l.cardId) || [];
+      if (r.length < 3) { r.push(l.rating); recent.set(l.cardId, r); }
+    }
+    const ids = new Set();
+    for (const [id, r] of recent) if (r.includes(1)) ids.add(id);
+    for (const c of await DB.getAll('cards')) if (c.flagged) ids.add(c.id);
+    return ids;
+  }
+
+  /** 科目ごとの苦手判定（直近 20 回の正答率をならした値で判定。「もう一度」以外を正解とみなす） */
+  function analyzeDecks(decks, logs) {
+    const RECENT = 20, MIN_N = 5;
+    const by = new Map();
+    for (const l of logs.slice().sort((a, b) => a.ts - b.ts)) {
+      if (!by.has(l.deckId)) by.set(l.deckId, []);
+      by.get(l.deckId).push(l.rating > 1 ? 1 : 0);
+    }
+    return decks.filter(d => by.has(d.id)).map(d => {
+      const xs = by.get(d.id), rec = xs.slice(-RECENT);
+      const rsum = rec.reduce((a, v) => a + v, 0);
+      const score = (rsum + 1.2) / (rec.length + 2); // 回答が少ないときに極端にならないよう 60% を 2 回分混ぜる
+      const level = xs.length < MIN_N ? 'few' : score < 0.6 ? 'weak' : score < 0.8 ? 'mid' : 'good';
+      return { deck: d, n: xs.length, rate: xs.reduce((a, v) => a + v, 0) / xs.length, recent: rsum / rec.length, recentN: rec.length, score, level };
+    }).sort((a, b) => (a.level === 'few') - (b.level === 'few') || a.score - b.score || b.n - a.n);
+  }
+
   // ---- バックアップ ----------------------------------------------------------
 
   async function exportAll() {
@@ -135,6 +171,6 @@ const Store = (() => {
 
   return {
     CATEGORIES, decks, createDeck, createTemplateDecks, addQuestionBank, deleteDeck, newCard,
-    newStudiedToday, deckCounts, logReview, exportAll, importAll,
+    newStudiedToday, deckCounts, logReview, weakCardIds, analyzeDecks, exportAll, importAll,
   };
 })();

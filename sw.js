@@ -1,6 +1,6 @@
 // オフラインでも使えるようにアプリ本体をキャッシュする（データ自体は IndexedDB）
 // アプリを更新したら VERSION を上げる
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `ap-study-cards-${VERSION}`;
 const FILES = [
   './',

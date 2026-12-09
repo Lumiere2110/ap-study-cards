@@ -337,3 +337,15 @@ mark { background: var(--mark); color: inherit; padding: 0 .15em; border-radius:
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (max-width: 640px) { #toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+
+/* ---- 苦手分析 ---- */
+.weak-table .weak-bar { width: 25%; min-width: 70px; }
+.weak-table .weak-bar span { display: block; height: 8px; border-radius: 4px; background: var(--primary); }
+.weak-lv { display: inline-block; font-size: .75rem; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.weak-table .lv-weak .weak-lv { background: color-mix(in srgb, var(--again) 15%, transparent); color: var(--again); font-weight: 700; }
+.weak-table .lv-weak .weak-bar span { background: var(--again); }
+.weak-table .lv-mid .weak-lv { background: color-mix(in srgb, var(--hard) 15%, transparent); color: var(--hard); }
+.weak-table .lv-mid .weak-bar span { background: var(--hard); }
+.weak-table .lv-good .weak-lv { background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
+.weak-table .lv-good .weak-bar span { background: var(--good); }
+.weak-table .lv-few { opacity: .7; }
